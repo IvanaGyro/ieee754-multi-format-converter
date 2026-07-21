@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IEEE 754 Multi-Format Floating Point Converter</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel2: #172033;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #334155;
+      --accent: #60a5fa;
+      --accent2: #93c5fd;
+      --danger: #fca5a5;
+      --ok: #86efac;
+      --warn: #fde68a;
+      --input: #0b1220;
+      --shadow: rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+      background: radial-gradient(circle at top, #1e293b 0, var(--bg) 50%, #020617 100%);
+      color: var(--text);
+    }
+    main {
+      width: min(1180px, calc(100vw - 28px));
+      margin: 24px auto 48px;
+    }
+    h1 {
+      font-size: clamp(1.45rem, 3vw, 2.15rem);
+      margin: 0 0 6px;
+      letter-spacing: .01em;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0 0 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 920px) {
+      .grid { grid-template-columns: 1.05fr .95fr; }
+    }
+    section, .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.015));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 18px 48px var(--shadow);
+      padding: 16px;
+    }
+    section h2 {
+      font-size: 1rem;
+      margin: 0 0 12px;
+      color: #f8fafc;
+    }
+    .subpanel {
+      margin: 10px 0 14px;
+      padding: 12px;
+      border: 1px solid rgba(148, 163, 184, .28);
+      border-radius: 14px;
+      background: rgba(15, 23, 42, .42);
+    }
+    .subpanel h3 {
+      margin: 0 0 10px;
+      font-size: .96rem;
+      color: #f8fafc;
+    }
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: .88rem;
+      margin-bottom: 6px;
+    }
+    input, textarea, select, button {
+      font: inherit;
+    }
+    input, textarea, select {
+      width: 100%;
+      background: var(--input);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      outline: none;
+    }
+    textarea {
+      min-height: 72px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: .92rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(96,165,250,.16);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 650px) {
+      .row.two { grid-template-columns: 1fr 1fr; }
+      .row.three { grid-template-columns: .6fr 1fr 1fr; }
+    }
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 4px;
+    }
+    .utility-button-row { margin-top: 6px; }
+    #decimalInput {
+      min-height: 46px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: #1f2937;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 9px 14px;
+      cursor: pointer;
+      transition: transform .06s ease, border-color .12s ease, background .12s ease;
+    }
+    button:hover { border-color: var(--accent); background: #243244; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: #1d4ed8; border-color: #2563eb; }
+    button.primary:hover { background: #2563eb; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status {
+      margin-top: 10px;
+      color: var(--muted);
+      min-height: 1.3em;
+      font-size: .92rem;
+    }
+    .status.error { color: var(--danger); }
+    .status.ok { color: var(--ok); }
+    .status.warn { color: var(--warn); }
+    .bitbar {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 10px;
+      align-items: start;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: .9rem;
+      overflow-wrap: anywhere;
+    }
+    .tag {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: .78rem;
+      color: #0b1220;
+      background: var(--accent2);
+      white-space: nowrap;
+    }
+    .signbit { color: #fca5a5; }
+    .expbits { color: #fde68a; }
+    .fracbits { color: #86efac; }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: minmax(140px, 220px) 1fr;
+      gap: 9px 14px;
+      margin-top: 4px;
+      font-size: .92rem;
+    }
+    .kv div:nth-child(odd) { color: var(--muted); }
+    .kv div:nth-child(even) { word-break: break-word; }
+    .small { font-size: .85rem; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--accent2);
+      font-size: .8rem;
+    }
+    details {
+      margin-top: 14px;
+      color: var(--muted);
+    }
+    summary { cursor: pointer; color: var(--accent2); }
+    code { color: #bfdbfe; }
+
+
+    /* Mobile-first refinements for long IEEE-754 bit strings. */
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    input, textarea, select { min-width: 0; }
+    button { min-height: 44px; touch-action: manipulation; }
+    #format { min-height: 44px; }
+
+    @media (max-width: 560px) {
+      main {
+        width: calc(100vw - 14px);
+        margin: 10px auto 28px;
+      }
+      h1 { font-size: 1.35rem; line-height: 1.25; }
+      .subtitle { font-size: .92rem; margin-bottom: 12px; }
+      section, .card {
+        padding: 12px;
+        border-radius: 14px;
+        box-shadow: 0 10px 28px var(--shadow);
+      }
+      .subpanel {
+        padding: 10px;
+        border-radius: 12px;
+        margin: 10px 0 12px;
+      }
+      .grid { gap: 12px; }
+      .row { gap: 10px; margin-bottom: 10px; }
+      label { font-size: .84rem; }
+      input, textarea, select {
+        font-size: 16px; /* avoid mobile browser input zoom */
+        padding: 10px;
+        border-radius: 10px;
+      }
+      textarea {
+        min-height: 86px;
+        font-size: .86rem;
+        line-height: 1.45;
+      }
+      .ulp-button-row {
+        position: sticky;
+        bottom: 8px;
+        z-index: 5;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin: 12px -4px 8px;
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: rgba(15, 23, 42, .92);
+        backdrop-filter: blur(10px);
+      }
+      .utility-button-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin: 6px 0 4px;
+      }
+      .button-row button {
+        width: 100%;
+        padding: 10px 8px;
+        border-radius: 12px;
+        font-size: .94rem;
+      }
+      #decimalInput {
+        min-height: 86px;
+        font-size: .86rem;
+        line-height: 1.45;
+      }
+      .bitbar {
+        grid-template-columns: 1fr;
+        gap: 5px;
+        font-size: .82rem;
+      }
+      .bitbar .tag { width: fit-content; }
+      .kv {
+        grid-template-columns: 1fr;
+        gap: 3px;
+        font-size: .88rem;
+      }
+      .kv div:nth-child(odd) {
+        margin-top: 8px;
+        font-size: .8rem;
+      }
+      .mono { font-size: .84rem; }
+      details { font-size: .9rem; }
+    }
+
+    @media (max-width: 360px) {
+      .ulp-button-row, .utility-button-row { grid-template-columns: 1fr; }
+      main { width: calc(100vw - 10px); }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>IEEE 754 多格式浮點數轉換器</h1>
+  <p class="subtitle">單檔 static HTML。支援 binary16、binary32、binary64、binary128；輸入 decimal / binary / hex / 欄位位元後會自動更新。ULP 按鈕採用 nextUp / nextDown 的數值順序；版面已針對手機長位元字串調整。</p>
+
+  <div class="grid">
+    <section>
+      <h2>輸入與格式</h2>
+      <div class="row two">
+        <div>
+          <label for="format">格式</label>
+          <select id="format">
+            <option value="16">binary16 / half / 16-bit</option>
+            <option value="32" selected>binary32 / float / 32-bit</option>
+            <option value="64">binary64 / double / 64-bit</option>
+            <option value="128">binary128 / quad / 128-bit</option>
+          </select>
+        </div>
+        <div>
+          <label for="decimalInput">Decimal representation</label>
+          <textarea id="decimalInput" spellcheck="false" inputmode="decimal">0.1</textarea>
+          <div class="small">從 raw bits 轉回來時，這裡顯示 shortest round-trip 十進位字串；完整精確值請看下方 Value actually stored。</div>
+        </div>
+      </div>
+
+      <div class="row two">
+        <div>
+          <label>Value actually stored</label>
+          <textarea id="storedOutput" readonly></textarea>
+        </div>
+        <div>
+          <label>Error due to decimal conversion: stored − entered</label>
+          <textarea id="errorOutput" readonly></textarea>
+        </div>
+      </div>
+      <div class="row two">
+        <div>
+          <label>Next larger representable value</label>
+          <textarea id="nextUpOutput" readonly></textarea>
+        </div>
+        <div>
+          <label>Next smaller representable value</label>
+          <textarea id="nextDownOutput" readonly></textarea>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="hexInput">Hexadecimal raw bits</label>
+          <input id="hexInput" spellcheck="false" inputmode="text" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="binaryInput">Binary raw bits</label>
+          <textarea id="binaryInput" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="row three">
+        <div>
+          <label for="signInput">Sign bit</label>
+          <input id="signInput" spellcheck="false" inputmode="numeric" />
+        </div>
+        <div>
+          <label for="expInput">Exponent bits</label>
+          <input id="expInput" spellcheck="false" inputmode="text" />
+        </div>
+        <div>
+          <label for="fracInput">Fraction / mantissa bits</label>
+          <input id="fracInput" spellcheck="false" inputmode="text" />
+        </div>
+      </div>
+
+      <div class="button-row ulp-button-row">
+        <button id="minusUlp" class="primary">−1 ULP</button>
+        <button id="plusUlp" class="primary">+1 ULP</button>
+      </div>
+      <div class="button-row utility-button-row">
+        <button id="negateBtn">×(-1)</button>
+        <button id="posZeroBtn">+0</button>
+        <button id="negZeroBtn">−0</button>
+        <button id="infBtn">+∞</button>
+        <button id="nanBtn">NaN</button>
+      </div>
+      <div id="status" class="status"></div>
+
+      <details>
+        <summary>輸入格式說明</summary>
+        <p>Decimal 可輸入 <code>0.1</code>、<code>-1.25e-10</code>、<code>Infinity</code>、<code>-Infinity</code>、<code>NaN</code>。Hex 是 raw bit pattern，例如 binary32 的 <code>3e99999a</code>。Binary 可含空白或底線。</p>
+        <p>Decimal 到浮點數的轉換使用 exact decimal rational，再依 IEEE 754 round-to-nearest, ties-to-even 四捨五入；不是只呼叫 JavaScript <code>Number</code>。</p>
+        <p>Raw bits 轉回 Decimal representation 時預設顯示 shortest round-trip 字串；極端 binary128 值會用 max_digits10 科學記號以保持頁面反應速度。例如 binary64 raw hex <code>3fd3333333333334</code> 會在 Decimal representation 顯示 <code>0.30000000000000004</code>；完整精確儲存值 <code>0.3000000000000000444089209850062616169452667236328125</code> 會保留在 Value actually stored。</p>
+      </details>
+      <details>
+        <summary>驗證摘要</summary>
+        <p>核心轉換邏輯已用 Python 參考實作比對：decimal → raw bits、raw bits → shortest round-trip、raw bits → nextUp / nextDown，涵蓋 binary16、binary32、binary64、binary128 的零、subnormal、normal、Infinity、NaN、邊界與隨機測資。</p>
+        <p>binary16、binary32、binary64 的常見樣本也另外與 Python <code>struct</code> 原生 IEEE 754 packing 交叉檢查。</p>
+      </details>
+    </section>
+
+    <section>
+      <h2>目前值</h2>
+      <div class="bitbar" id="bitbar"></div>
+      <div class="kv" id="info"></div>
+    </section>
+  </div>
+
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const FORMATS = {
+    16:  { name: "binary16",  bits: 16,  expBits: 5,  fracBits: 10,  bias: 15 },
+    32:  { name: "binary32",  bits: 32,  expBits: 8,  fracBits: 23,  bias: 127 },
+    64:  { name: "binary64",  bits: 64,  expBits: 11, fracBits: 52,  bias: 1023 },
+    128: { name: "binary128", bits: 128, expBits: 15, fracBits: 112, bias: 16383 }
+  };
+
+  const MAX_DECIMAL_DIGITS = 20000;
+  const MAX_DECIMAL_SCALE = 22000;
+  const EXACT_DISPLAY_LIMIT = 1400;
+  const SCI_SIG_DIGITS = 90;
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    format: $("format"), decimal: $("decimalInput"), hex: $("hexInput"), binary: $("binaryInput"),
+    sign: $("signInput"), exp: $("expInput"), frac: $("fracInput"),
+    bitbar: $("bitbar"), info: $("info"), status: $("status"),
+    stored: $("storedOutput"), error: $("errorOutput"), nextUp: $("nextUpOutput"), nextDown: $("nextDownOutput"),
+    plusUlp: $("plusUlp"), minusUlp: $("minusUlp"), negate: $("negateBtn"),
+    posZero: $("posZeroBtn"), negZero: $("negZeroBtn"), inf: $("infBtn"), nan: $("nanBtn")
+  };
+
+  let raw = 0n;
+  let updating = false;
+  let lastDecimal = null;
+  let lastSource = "decimal";
+
+  function fmt() { return FORMATS[els.format.value]; }
+  function big(v) { return BigInt(v); }
+  function twoPow(n) { return 1n << BigInt(n); }
+  function allOnes(n) { return twoPow(n) - 1n; }
+  function signMask(f = fmt()) { return 1n << BigInt(f.bits - 1); }
+  function maxRaw(f = fmt()) { return allOnes(f.bits); }
+  function expAll(f = fmt()) { return allOnes(f.expBits); }
+  function fracMask(f = fmt()) { return allOnes(f.fracBits); }
+  function hiddenBit(f = fmt()) { return twoPow(f.fracBits); }
+  function minExp(f = fmt()) { return 1 - f.bias; }
+  function maxExp(f = fmt()) { return f.bias; }
+  function hexDigits(f = fmt()) { return Math.ceil(f.bits / 4); }
+
+  function setStatus(message, kind = "") {
+    els.status.textContent = message || "";
+    els.status.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function gcd(a, b) {
+    a = a < 0n ? -a : a;
+    b = b < 0n ? -b : b;
+    while (b !== 0n) { const t = a % b; a = b; b = t; }
+    return a;
+  }
+
+  function compare(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
+  function bitLength(n) { return n === 0n ? 0 : n.toString(2).length; }
+
+  function compareRationalToPow2(num, den, exponent) {
+    // compare num / den with 2^exponent, positive num/den only.
+    if (exponent >= 0) return compare(num, den << BigInt(exponent));
+    return compare(num << BigInt(-exponent), den);
+  }
+
+  function floorLog2Rational(num, den) {
+    let e = bitLength(num) - bitLength(den);
+    if (compareRationalToPow2(num, den, e) < 0) e -= 1;
+    return e;
+  }
+
+  function roundQuotientNearestEven(numer, denom) {
+    if (denom <= 0n) throw new Error("internal error: non-positive denominator");
+    let q = numer / denom;
+    const r = numer % denom;
+    const twice = r * 2n;
+    if (twice > denom || (twice === denom && (q & 1n) === 1n)) q += 1n;
+    return q;
+  }
+
+  function roundScaled(num, den, binaryShift) {
+    // round(num / den * 2^binaryShift)
+    let numer = num;
+    let denom = den;
+    if (binaryShift >= 0) numer <<= BigInt(binaryShift);
+    else denom <<= BigInt(-binaryShift);
+    return roundQuotientNearestEven(numer, denom);
+  }
+
+  function parseDecimalString(input) {
+    let s = input.trim();
+    if (!s) throw new Error("Decimal 欄位是空的。")
+    const lower = s.toLowerCase();
+    if (lower === "nan" || lower === "+nan" || lower === "-nan") return { special: "nan", sign: lower.startsWith("-") ? 1 : 0 };
+    if (lower === "infinity" || lower === "+infinity" || lower === "+inf" || lower === "inf") return { special: "inf", sign: 0 };
+    if (lower === "-infinity" || lower === "-inf") return { special: "inf", sign: 1 };
+
+    const m = s.match(/^([+-])?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/);
+    if (!m) throw new Error("Decimal 格式無法解析。例：0.1、-1.25e-10、Infinity、NaN。")
+    const sign = m[1] === "-" ? 1 : 0;
+    const intPart = m[2] || "";
+    const fracPart = (m[3] !== undefined ? m[3] : (m[4] || ""));
+    const exp10 = m[5] ? Number(m[5]) : 0;
+    let digits = (intPart + fracPart).replace(/^0+/, "");
+    if (digits.length > MAX_DECIMAL_DIGITS) throw new Error(`Decimal 有效數字過長；目前限制 ${MAX_DECIMAL_DIGITS} 位。`);
+    if (digits === "") return { special: null, sign, num: 0n, den: 1n, original: input };
+
+    let scale = fracPart.length - exp10;
+    if (Math.abs(scale) > MAX_DECIMAL_SCALE) throw new Error(`Decimal exponent/scale 太大；目前限制約 ${MAX_DECIMAL_SCALE}。`);
+    let num = BigInt(digits);
+    let den = 1n;
+    if (scale > 0) den = 10n ** BigInt(scale);
+    else if (scale < 0) num *= 10n ** BigInt(-scale);
+    const d = gcd(num, den);
+    return { special: null, sign, num: num / d, den: den / d, original: input };
+  }
+
+  function rationalToRaw(parsed, f = fmt()) {
+    const sign = parsed.sign ? 1n : 0n;
+    const signPart = sign << BigInt(f.bits - 1);
+    const expMax = expAll(f);
+
+    if (parsed.special === "nan") {
+      const quiet = f.fracBits > 0 ? (1n << BigInt(f.fracBits - 1)) : 1n;
+      return signPart | (expMax << BigInt(f.fracBits)) | quiet;
+    }
+    if (parsed.special === "inf") return signPart | (expMax << BigInt(f.fracBits));
+
+    let num = parsed.num;
+    let den = parsed.den;
+    if (num === 0n) return signPart; // preserve signed zero
+
+    const e = floorLog2Rational(num, den);
+    const eMax = maxExp(f);
+    const eMin = minExp(f);
+    const pMinus1 = f.fracBits;
+    const hidden = hiddenBit(f);
+
+    if (e > eMax) return signPart | (expMax << BigInt(f.fracBits));
+
+    let expEncoded, frac;
+    if (e >= eMin) {
+      let m = roundScaled(num, den, pMinus1 - e);
+      let ee = e;
+      if (m === (hidden << 1n)) {
+        m = hidden;
+        ee += 1;
+        if (ee > eMax) return signPart | (expMax << BigInt(f.fracBits));
+      }
+      expEncoded = BigInt(ee + f.bias);
+      frac = m - hidden;
+    } else {
+      const m = roundScaled(num, den, pMinus1 - eMin);
+      if (m === 0n) return signPart;
+      if (m >= hidden) {
+        expEncoded = 1n;
+        frac = m - hidden;
+      } else {
+        expEncoded = 0n;
+        frac = m;
+      }
+    }
+
+    return signPart | (expEncoded << BigInt(f.fracBits)) | frac;
+  }
+
+  function parseBinaryRaw(input, f = fmt()) {
+    const s = input.trim().replace(/^0b/i, "").replace(/[\s_]/g, "");
+    if (!s) throw new Error("Binary 欄位是空的。")
+    if (!/^[01]+$/.test(s)) throw new Error("Binary 只能包含 0 與 1。")
+    if (s.length > f.bits) throw new Error(`Binary 長度超過 ${f.bits} bits。`);
+    return BigInt("0b" + s.padStart(f.bits, "0")) & maxRaw(f);
+  }
+
+  function parseHexRaw(input, f = fmt()) {
+    const s = input.trim().replace(/^0x/i, "").replace(/[\s_]/g, "");
+    if (!s) throw new Error("Hex 欄位是空的。")
+    if (!/^[0-9a-fA-F]+$/.test(s)) throw new Error("Hex 只能包含 0-9、a-f。")
+    if (s.length > hexDigits(f)) throw new Error(`Hex 長度超過 ${hexDigits(f)} 個 digits。`);
+    return BigInt("0x" + s.padStart(hexDigits(f), "0")) & maxRaw(f);
+  }
+
+  function parseBitFields(f = fmt()) {
+    const s = els.sign.value.trim();
+    const e = els.exp.value.trim().replace(/[\s_]/g, "");
+    const fr = els.frac.value.trim().replace(/[\s_]/g, "");
+    if (!/^[01]$/.test(s)) throw new Error("Sign bit 必須是 0 或 1。")
+    if (!/^[01]+$/.test(e) || e.length > f.expBits) throw new Error(`Exponent bits 必須是最多 ${f.expBits} 個 0/1。`);
+    if (!/^[01]*$/.test(fr) || fr.length > f.fracBits) throw new Error(`Fraction bits 必須是最多 ${f.fracBits} 個 0/1。`);
+    const sign = BigInt(s);
+    const exp = BigInt("0b" + e.padStart(f.expBits, "0"));
+    const frac = fr ? BigInt("0b" + fr.padStart(f.fracBits, "0")) : 0n;
+    return (sign << BigInt(f.bits - 1)) | (exp << BigInt(f.fracBits)) | frac;
+  }
+
+  function decodeRaw(r = raw, f = fmt()) {
+    r &= maxRaw(f);
+    const sign = Number((r >> BigInt(f.bits - 1)) & 1n);
+    const exp = (r >> BigInt(f.fracBits)) & expAll(f);
+    const frac = r & fracMask(f);
+    let cls;
+    if (exp === 0n && frac === 0n) cls = "zero";
+    else if (exp === 0n) cls = "subnormal";
+    else if (exp === expAll(f) && frac === 0n) cls = "infinity";
+    else if (exp === expAll(f)) cls = "nan";
+    else cls = "normal";
+    return { raw: r, sign, exp, frac, cls };
+  }
+
+  function rawToDyadic(r = raw, f = fmt()) {
+    const d = decodeRaw(r, f);
+    if (d.cls === "nan" || d.cls === "infinity") return { special: d.cls, sign: d.sign };
+    if (d.cls === "zero") return { sign: d.sign, coeff: 0n, pow2: 0 };
+    if (d.cls === "subnormal") return { sign: d.sign, coeff: d.frac, pow2: minExp(f) - f.fracBits };
+    const expUnbiased = Number(d.exp) - f.bias;
+    return { sign: d.sign, coeff: hiddenBit(f) + d.frac, pow2: expUnbiased - f.fracBits };
+  }
+
+  function dyadicToSignedRational(d) {
+    if (d.special) return null;
+    let num = d.coeff;
+    let den = 1n;
+    if (d.pow2 >= 0) num <<= BigInt(d.pow2);
+    else den <<= BigInt(-d.pow2);
+    if (d.sign) num = -num;
+    return { num, den };
+  }
+
+  function trimFraction(intPart, fracPart) {
+    fracPart = fracPart.replace(/0+$/, "");
+    return fracPart ? `${intPart}.${fracPart}` : intPart;
+  }
+
+  function scientificFromDigits(sign, digits, pointPos, sig = SCI_SIG_DIGITS) {
+    digits = digits.replace(/^0+/, "");
+    if (!digits) return sign ? "-0" : "0";
+    const leadingZerosBefore = 0;
+    const exponent = pointPos - 1 - leadingZerosBefore;
+    const head = digits.slice(0, sig);
+    const mant = head.length === 1 ? head : head[0] + "." + head.slice(1);
+    return `${sign ? "-" : ""}${mant}${digits.length > sig ? "…" : ""}e${exponent >= 0 ? "+" : ""}${exponent}`;
+  }
+
+  const POW10_CACHE = new Map([[0, 1n]]);
+  function pow10(n) {
+    n = Number(n);
+    let v = POW10_CACHE.get(n);
+    if (v !== undefined) return v;
+    v = 10n ** BigInt(n);
+    POW10_CACHE.set(n, v);
+    return v;
+  }
+
+  function compareRationalToPow10(num, den, exponent) {
+    // compare num / den with 10^exponent; positive rationals only.
+    if (exponent >= 0) return compare(num, den * pow10(exponent));
+    return compare(num * pow10(-exponent), den);
+  }
+
+  function floorLog10Rational(num, den) {
+    // Small loop after a decimal-length estimate; exponent ranges are tiny enough here.
+    let e = num.toString().length - den.toString().length;
+    while (compareRationalToPow10(num, den, e) < 0) e -= 1;
+    while (compareRationalToPow10(num, den, e + 1) >= 0) e += 1;
+    return e;
+  }
+
+  function roundDecimalSignificand(num, den, k) {
+    // Return round((num/den) / 10^k) with ties-to-even.
+    let numer = num;
+    let denom = den;
+    if (k >= 0) denom *= pow10(k);
+    else numer *= pow10(-k);
+    return roundQuotientNearestEven(numer, denom);
+  }
+
+  function makePlainDecimalFromCoeff(sign, coeff, decimalExp) {
+    // coeff * 10^decimalExp, coeff is positive integer without sign.
+    let digits = coeff.toString();
+    const prefix = sign ? "-" : "";
+    if (decimalExp >= 0) return prefix + digits + "0".repeat(decimalExp);
+    const point = digits.length + decimalExp;
+    if (point > 0) return prefix + trimFraction(digits.slice(0, point), digits.slice(point));
+    return prefix + trimFraction("0", "0".repeat(-point) + digits);
+  }
+
+  function makeScientificDecimalFromCoeff(sign, coeff, decimalExp) {
+    let digits = coeff.toString();
+    const exp = decimalExp + digits.length - 1;
+    let mant = digits.length === 1 ? digits : trimFraction(digits[0], digits.slice(1));
+    return `${sign ? "-" : ""}${mant}e${exp >= 0 ? "+" : ""}${exp}`;
+  }
+
+  function canonicalDecimalCandidate(sign, coeff, decimalExp) {
+    if (coeff === 0n) return sign ? "-0" : "0";
+    while (coeff % 10n === 0n) { coeff /= 10n; decimalExp += 1; }
+    const plain = makePlainDecimalFromCoeff(sign, coeff, decimalExp);
+    const sci = makeScientificDecimalFromCoeff(sign, coeff, decimalExp);
+
+    // Prefer the form most programming languages commonly print: fixed for modest exponents,
+    // scientific for very small/large exponents. If tied, prefer the fixed form.
+    const sciExponent = decimalExp + coeff.toString().length - 1;
+    const preferred = (sciExponent >= -4 && sciExponent < 16) ? plain : sci;
+    const alternate = preferred === plain ? sci : plain;
+    if (preferred.length < alternate.length) return preferred;
+    if (alternate.length < preferred.length) return alternate;
+    return preferred;
+  }
+
+  function decimalCoeffToSignedRational(sign, coeff, decimalExp) {
+    let num = coeff;
+    let den = 1n;
+    if (decimalExp >= 0) num *= pow10(decimalExp);
+    else den = pow10(-decimalExp);
+    if (sign) num = -num;
+    return { num, den };
+  }
+
+  function absDiffRational(a, b) {
+    let num = a.num * b.den - b.num * a.den;
+    if (num < 0n) num = -num;
+    return { num, den: a.den * b.den };
+  }
+
+  function compareAbsDiff(a, b) {
+    return compare(a.num * b.den, b.num * a.den);
+  }
+
+  function roundedDecimalWithDigits(sign, num, den, e10, digits) {
+    let decimalExp = e10 - digits + 1;
+    let q = roundDecimalSignificand(num, den, decimalExp);
+    if (q === 0n) return sign ? "-0" : "0";
+    if (q.toString().length > digits) decimalExp += 1;
+    while (q % 10n === 0n) { q /= 10n; decimalExp += 1; }
+    return canonicalDecimalCandidate(sign, q, decimalExp);
+  }
+
+  function shortestRoundTripDecimalString(r = raw, f = fmt()) {
+    const d = rawToDyadic(r, f);
+    if (d.special === "nan") return "NaN";
+    if (d.special === "infinity") return d.sign ? "-Infinity" : "Infinity";
+    if (d.coeff === 0n) return d.sign ? "-0" : "0";
+
+    const rat = dyadicToSignedRational(d);
+    let num = rat.num < 0n ? -rat.num : rat.num;
+    const den = rat.den;
+    const e10 = floorLog10Rational(num, den);
+    const maxDigits = Math.ceil(1 + (f.fracBits + 1) * Math.LOG10E * Math.LN2);
+
+    // Very small/large binary128 values make exhaustive shortest-candidate testing
+    // expensive in a static page. max_digits10 is still guaranteed to round-trip.
+    if (f.bits === 128 && Math.abs(e10) > 300) {
+      return roundedDecimalWithDigits(d.sign, num, den, e10, maxDigits);
+    }
+
+    const seen = new Set();
+    const target = rat;
+
+    for (let digits = 1; digits <= maxDigits; digits++) {
+      let best = null;
+      let bestDiff = null;
+      let decimalExp = e10 - digits + 1;
+      let q = roundDecimalSignificand(num, den, decimalExp);
+      if (q === 0n) continue;
+      if (q.toString().length > digits) decimalExp += 1;
+
+      const candidates = [];
+      for (const delta of [-2n, -1n, 0n, 1n, 2n]) {
+        const c = q + delta;
+        if (c > 0n) candidates.push([c, decimalExp]);
+      }
+
+      for (const [c0, exp0] of candidates) {
+        let c = c0;
+        let exp = exp0;
+        while (c % 10n === 0n) { c /= 10n; exp += 1; }
+        if (c.toString().length > digits) continue;
+        const s = canonicalDecimalCandidate(d.sign, c, exp);
+        if (seen.has(s)) continue;
+        seen.add(s);
+        try {
+          const parsed = parseDecimalString(s);
+          if (rationalToRaw(parsed, f) === (r & maxRaw(f))) {
+            const candRat = decimalCoeffToSignedRational(d.sign, c, exp);
+            const diff = absDiffRational(candRat, target);
+            if (
+              best === null ||
+              compareAbsDiff(diff, bestDiff) < 0 ||
+              (compareAbsDiff(diff, bestDiff) === 0 && (s.length < best.length || (s.length === best.length && s < best)))
+            ) {
+              best = s;
+              bestDiff = diff;
+            }
+          }
+        } catch (_) { /* ignore candidate */ }
+      }
+
+      if (best !== null) return best;
+    }
+
+    // Safety fallback: max_digits10 rounded decimal should round-trip.
+    return dyadicToDecimalString(d);
+  }
+
+  function dyadicToDecimalString(d, exactLimit = EXACT_DISPLAY_LIMIT) {
+    if (d.special === "nan") return "NaN";
+    if (d.special === "infinity") return d.sign ? "-Infinity" : "Infinity";
+    const sign = d.sign ? "-" : "";
+    let n = d.coeff;
+    if (n === 0n) return d.sign ? "-0" : "0";
+    if (d.pow2 >= 0) {
+      const s = (n << BigInt(d.pow2)).toString();
+      if (s.length + sign.length <= exactLimit) return sign + s;
+      return scientificFromDigits(d.sign, s, s.length) + "  (exact decimal expansion is very long)";
+    }
+    const k = -d.pow2;
+    const scaled = n * (5n ** BigInt(k));
+    let s = scaled.toString();
+    const pointPos = s.length - k;
+    let out;
+    if (pointPos <= 0) {
+      const frac = "0".repeat(-pointPos) + s;
+      out = sign + trimFraction("0", frac);
+    } else {
+      const intPart = s.slice(0, pointPos);
+      const fracPart = s.slice(pointPos);
+      out = sign + trimFraction(intPart, fracPart);
+    }
+    if (out.length <= exactLimit) return out;
+    return scientificFromDigits(d.sign, s, pointPos) + "  (exact decimal expansion is very long)";
+  }
+
+  function rationalToDecimalString(num, den, exactLimit = EXACT_DISPLAY_LIMIT) {
+    if (num === 0n) return "0";
+    const sign = num < 0n;
+    if (sign) num = -num;
+    const g = gcd(num, den);
+    num /= g; den /= g;
+
+    let t = den;
+    let c2 = 0, c5 = 0;
+    while ((t & 1n) === 0n) { t >>= 1n; c2++; }
+    while (t % 5n === 0n) { t /= 5n; c5++; }
+
+    if (t === 1n) {
+      const k = Math.max(c2, c5);
+      let scaled = num;
+      if (k > c2) scaled <<= BigInt(k - c2);
+      if (k > c5) scaled *= 5n ** BigInt(k - c5);
+      let s = scaled.toString();
+      const prefix = sign ? "-" : "";
+      const pointPos = s.length - k;
+      let out;
+      if (pointPos <= 0) out = prefix + trimFraction("0", "0".repeat(-pointPos) + s);
+      else out = prefix + trimFraction(s.slice(0, pointPos), s.slice(pointPos));
+      if (out.length <= exactLimit) return out;
+      return scientificFromDigits(sign, s, pointPos) + "  (exact decimal expansion is very long)";
+    }
+
+    // Fallback for non-terminating rationals; decimal input path normally should not hit this.
+    let q = num / den;
+    let r = num % den;
+    let frac = "";
+    for (let i = 0; i < SCI_SIG_DIGITS && r !== 0n; i++) {
+      r *= 10n;
+      frac += (r / den).toString();
+      r %= den;
+    }
+    return `${sign ? "-" : ""}${q.toString()}${frac ? "." + frac : ""}${r !== 0n ? "…" : ""}`;
+  }
+
+  function signedRationalDiffString(a, b) {
+    // a - b, both {num, den}
+    const num = a.num * b.den - b.num * a.den;
+    const den = a.den * b.den;
+    return rationalToDecimalString(num, den);
+  }
+
+  function rawToHex(r = raw, f = fmt()) {
+    return (r & maxRaw(f)).toString(16).padStart(hexDigits(f), "0");
+  }
+
+  function rawToBinary(r = raw, f = fmt()) {
+    return (r & maxRaw(f)).toString(2).padStart(f.bits, "0");
+  }
+
+  function groupBits(s, size = 4) {
+    return s.replace(new RegExp(`(.{${size}})`, "g"), "$1 ").trim();
+  }
+
+  function htmlEscape(s) {
+    return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+  }
+
+  function buildColoredBits(f = fmt()) {
+    const b = rawToBinary(raw, f);
+    const s = b.slice(0, 1);
+    const e = b.slice(1, 1 + f.expBits);
+    const fr = b.slice(1 + f.expBits);
+    return `<span class="signbit">${s}</span> <span class="expbits">${groupBits(e)}</span> <span class="fracbits">${groupBits(fr)}</span>`;
+  }
+
+  function canonicalNaN(f = fmt()) {
+    const quiet = f.fracBits > 0 ? (1n << BigInt(f.fracBits - 1)) : 1n;
+    return (expAll(f) << BigInt(f.fracBits)) | quiet;
+  }
+
+  function positiveInfinity(f = fmt()) {
+    return expAll(f) << BigInt(f.fracBits);
+  }
+
+  function maxFinitePositive(f = fmt()) {
+    return ((expAll(f) - 1n) << BigInt(f.fracBits)) | fracMask(f);
+  }
+
+  function isNaNRaw(r = raw, f = fmt()) {
+    return decodeRaw(r, f).cls === "nan";
+  }
+
+  function nextUpRaw(r = raw, f = fmt()) {
+    r &= maxRaw(f);
+    const d = decodeRaw(r, f);
+    if (d.cls === "nan") return r;
+    const sign = d.sign;
+    const posInf = positiveInfinity(f);
+    const negInf = signMask(f) | posInf;
+    if (r === posInf) return r;
+    if (r === negInf) return signMask(f) | maxFinitePositive(f);
+    if (d.cls === "zero") return 1n;
+    if (sign === 0) return r + 1n;
+    return r - 1n;
+  }
+
+  function nextDownRaw(r = raw, f = fmt()) {
+    r &= maxRaw(f);
+    const d = decodeRaw(r, f);
+    if (d.cls === "nan") return r;
+    const posInf = positiveInfinity(f);
+    const negInf = signMask(f) | posInf;
+    if (r === negInf) return r;
+    if (r === posInf) return maxFinitePositive(f);
+    if (d.cls === "zero") return signMask(f) | 1n;
+    if (d.sign === 0) return r - 1n;
+    return r + 1n;
+  }
+
+  function valueInfo(r = raw, f = fmt()) {
+    const d = decodeRaw(r, f);
+    const expBits = d.exp.toString(2).padStart(f.expBits, "0");
+    const fracBits = d.frac.toString(2).padStart(f.fracBits, "0");
+    let unbiased;
+    let formula;
+    if (d.cls === "normal") {
+      unbiased = Number(d.exp) - f.bias;
+      formula = `(-1)^${d.sign} × 2^${unbiased} × 1.${fracBits}`;
+    } else if (d.cls === "subnormal") {
+      unbiased = minExp(f);
+      formula = `(-1)^${d.sign} × 2^${unbiased} × 0.${fracBits}`;
+    } else if (d.cls === "zero") {
+      unbiased = "—";
+      formula = d.sign ? "negative zero" : "positive zero";
+    } else if (d.cls === "infinity") {
+      unbiased = "all ones";
+      formula = d.sign ? "−Infinity" : "+Infinity";
+    } else {
+      unbiased = "all ones";
+      formula = "NaN: exponent all ones and non-zero fraction";
+    }
+    return { d, expBits, fracBits, unbiased, formula };
+  }
+
+  function updateFieldsFromRaw(source = "raw") {
+    if (updating) return;
+    updating = true;
+    const f = fmt();
+    raw &= maxRaw(f);
+    const vi = valueInfo(raw, f);
+
+    els.hex.value = rawToHex(raw, f);
+    els.binary.value = groupBits(rawToBinary(raw, f), 4);
+    els.sign.value = String(vi.d.sign);
+    els.exp.value = vi.expBits;
+    els.frac.value = vi.fracBits;
+
+    const exactValue = dyadicToDecimalString(rawToDyadic(raw, f));
+    const decimalRoundTrip = shortestRoundTripDecimalString(raw, f);
+    if (source !== "decimal") {
+      els.decimal.value = decimalRoundTrip;
+      lastDecimal = null;
+    }
+
+    els.bitbar.innerHTML = `
+      <span class="tag">sign</span><div><span class="signbit">${vi.d.sign}</span></div>
+      <span class="tag">exponent</span><div><span class="expbits">${groupBits(vi.expBits)}</span></div>
+      <span class="tag">fraction</span><div><span class="fracbits">${groupBits(vi.fracBits)}</span></div>
+      <span class="tag">all bits</span><div>${buildColoredBits(f)}</div>
+    `;
+
+    const d = vi.d;
+    const hidden = d.cls === "normal" ? "yes" : (d.cls === "subnormal" ? "no" : "—");
+    els.info.innerHTML = `
+      <div>Format</div><div><span class="pill">${f.name}</span> ${f.bits} bits = 1 sign + ${f.expBits} exponent + ${f.fracBits} fraction</div>
+      <div>Classification</div><div>${htmlEscape(d.cls)}</div>
+      <div>Raw hex</div><div class="mono">0x${rawToHex(raw, f)}</div>
+      <div>Stored exponent</div><div class="mono">${d.exp.toString()} / binary ${groupBits(vi.expBits)}</div>
+      <div>Unbiased exponent</div><div>${htmlEscape(String(vi.unbiased))}</div>
+      <div>Hidden leading bit</div><div>${hidden}</div>
+      <div>Formula</div><div class="mono">${htmlEscape(vi.formula)}</div>
+    `;
+
+    els.stored.value = exactValue;
+
+    const up = nextUpRaw(raw, f);
+    const down = nextDownRaw(raw, f);
+    els.nextUp.value = isNaNRaw(raw, f) ? "NaN has no ordered nextUp value" : dyadicToDecimalString(rawToDyadic(up, f));
+    els.nextDown.value = isNaNRaw(raw, f) ? "NaN has no ordered nextDown value" : dyadicToDecimalString(rawToDyadic(down, f));
+    els.plusUlp.disabled = isNaNRaw(raw, f);
+    els.minusUlp.disabled = isNaNRaw(raw, f);
+
+    if (source === "decimal" && lastDecimal && !lastDecimal.special) {
+      const stored = dyadicToSignedRational(rawToDyadic(raw, f));
+      const entered = { num: lastDecimal.sign ? -lastDecimal.num : lastDecimal.num, den: lastDecimal.den };
+      els.error.value = stored ? signedRationalDiffString(stored, entered) : "—";
+    } else {
+      els.error.value = source === "decimal" && lastDecimal && lastDecimal.special ? "—" : "0";
+    }
+
+    updating = false;
+  }
+
+  function setRaw(newRaw, source = "raw", message = "") {
+    raw = newRaw & maxRaw(fmt());
+    lastSource = source;
+    updateFieldsFromRaw(source);
+    if (message) setStatus(message, "ok");
+  }
+
+  function fromDecimal() {
+    try {
+      const parsed = parseDecimalString(els.decimal.value);
+      lastDecimal = parsed;
+      const r = rationalToRaw(parsed, fmt());
+      setRaw(r, "decimal", "Decimal 已轉換；使用 round-to-nearest, ties-to-even。");
+    } catch (e) { setStatus(e.message, "error"); }
+  }
+
+  function fromHex() {
+    try { setRaw(parseHexRaw(els.hex.value, fmt()), "hex", "Hex raw bits 已解析。"); }
+    catch (e) { setStatus(e.message, "error"); }
+  }
+
+  function fromBinary() {
+    try { setRaw(parseBinaryRaw(els.binary.value, fmt()), "binary", "Binary raw bits 已解析。"); }
+    catch (e) { setStatus(e.message, "error"); }
+  }
+
+  function fromBitFields() {
+    try { setRaw(parseBitFields(fmt()), "bits", "Sign / exponent / fraction bits 已合成。 "); }
+    catch (e) { setStatus(e.message, "error"); }
+  }
+
+  let decimalTimer = null, hexTimer = null, binaryTimer = null, bitTimer = null;
+  function debounce(fn, timerName) {
+    clearTimeout(timerName.ref);
+    timerName.ref = setTimeout(fn, 140);
+  }
+
+  els.decimal.addEventListener("input", () => { if (!updating) debounce(fromDecimal, decimalTimerObj); });
+  els.hex.addEventListener("input", () => { if (!updating) debounce(fromHex, hexTimerObj); });
+  els.binary.addEventListener("input", () => { if (!updating) debounce(fromBinary, binaryTimerObj); });
+  [els.sign, els.exp, els.frac].forEach(el => el.addEventListener("input", () => { if (!updating) debounce(fromBitFields, bitTimerObj); }));
+
+  const decimalTimerObj = { ref: decimalTimer };
+  const hexTimerObj = { ref: hexTimer };
+  const binaryTimerObj = { ref: binaryTimer };
+  const bitTimerObj = { ref: bitTimer };
+
+  els.format.addEventListener("change", () => {
+    // Reinterpret the current decimal text in the newly selected format when possible.
+    try {
+      const parsed = parseDecimalString(els.decimal.value);
+      lastDecimal = parsed;
+      setRaw(rationalToRaw(parsed, fmt()), "decimal", `已切換到 ${fmt().name}，並重新轉換 decimal 欄位。`);
+    } catch (_) {
+      setRaw(raw & maxRaw(fmt()), "raw", `已切換到 ${fmt().name}，保留低 ${fmt().bits} bits。`);
+    }
+  });
+
+  els.plusUlp.addEventListener("click", () => {
+    const r = nextUpRaw(raw, fmt());
+    setRaw(r, "ulp", "+1 ULP：移到下一個更大的可表示值。 ");
+  });
+  els.minusUlp.addEventListener("click", () => {
+    const r = nextDownRaw(raw, fmt());
+    setRaw(r, "ulp", "−1 ULP：移到下一個更小的可表示值。 ");
+  });
+  els.negate.addEventListener("click", () => setRaw(raw ^ signMask(fmt()), "raw", "已切換 sign bit。"));
+  els.posZero.addEventListener("click", () => setRaw(0n, "raw", "已設為 +0。"));
+  els.negZero.addEventListener("click", () => setRaw(signMask(fmt()), "raw", "已設為 −0。"));
+  els.inf.addEventListener("click", () => setRaw(positiveInfinity(fmt()), "raw", "已設為 +Infinity。"));
+  els.nan.addEventListener("click", () => setRaw(canonicalNaN(fmt()), "raw", "已設為 canonical quiet NaN。"));
+
+  // First render.
+  fromDecimal();
+})();
+</script>
+</body>
+</html>
